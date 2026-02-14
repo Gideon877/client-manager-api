@@ -1,35 +1,42 @@
-import { Resolver, Query, Mutation, Args, Int } from '@nestjs/graphql';
+import { Resolver, Query, Mutation, Args, ResolveField, Parent, Int } from '@nestjs/graphql';
 import { ContactsService } from './contacts.service';
 import { Contact } from './entities/contact.entity';
 import { CreateContactInput } from './dto/create-contact.input';
-import { UpdateContactInput } from './dto/update-contact.input';
+import { LinkContactArgs } from './dto/link-contact.args';
+import { Client } from 'src/clients/entities/client.entity';
 
 @Resolver(() => Contact)
 export class ContactsResolver {
-  constructor(private readonly contactsService: ContactsService) {}
+    constructor(private readonly contactsService: ContactsService) { }
 
-  @Mutation(() => Contact)
-  createContact(@Args('createContactInput') createContactInput: CreateContactInput) {
-    return this.contactsService.create(createContactInput);
-  }
+    @Query(() => [Contact])
+    async contacts(): Promise<Contact[]> {
+        return this.contactsService.findAll();
+    }
 
-  @Query(() => [Contact], { name: 'contacts' })
-  findAll() {
-    return this.contactsService.findAll();
-  }
+    @Mutation(() => Contact)
+    async createContact(@Args('input') input: CreateContactInput): Promise<Contact> {
+        return this.contactsService.create(input);
+    }
 
-  @Query(() => Contact, { name: 'contact' })
-  findOne(@Args('id', { type: () => Int }) id: number) {
-    return this.contactsService.findOne(id);
-  }
+    @Mutation(() => Contact)
+    async linkContactToClient(@Args() args: LinkContactArgs): Promise<Contact> {
+        return this.contactsService.linkToClient(args);
+    }
 
-  @Mutation(() => Contact)
-  updateContact(@Args('updateContactInput') updateContactInput: UpdateContactInput) {
-    return this.contactsService.update(updateContactInput.id, updateContactInput);
-  }
+    @Mutation(() => Contact)
+    async unlinkContactFromClient(@Args() args: LinkContactArgs): Promise<Contact> {
+        return this.contactsService.unlinkFromClient(args.contactId, args.clientCode);
+    }
 
-  @Mutation(() => Contact)
-  removeContact(@Args('id', { type: () => Int }) id: number) {
-    return this.contactsService.remove(id);
-  }
+    // Resolves the nested client data for the UI
+    @ResolveField('linkedClients', () => [Client])
+    getLinkedClients(@Parent() contact: any) {
+        return contact.clientLinks?.map((link) => link.client) || [];
+    }
+
+    @ResolveField('linkedClientsCount', () => Int)
+    getLinkedClientsCount(@Parent() contact: any) {
+        return contact.clientLinks?.length || 0;
+    }
 }
